@@ -1,0 +1,11 @@
+# Build output
+bin/
+obj/
+
+# Editor and user files
+.vs/
+.vscode/
+*.user
+
+# Local application data
+/ERP/Data/

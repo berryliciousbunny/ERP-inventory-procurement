@@ -15,5 +15,6 @@ public class InventoryData
     public List<Order> Orders { get; set; } = [];
     public List<Movement> Movements { get; set; } = [];
     public List<Event> Events { get; set; } = [];
+    public decimal Unallocated(Requisition r) => r.Quantity-Orders.Where(o => o.RequisitionId == r.Id).Sum(o => o.Quantity);
     public decimal Balance(int item, int warehouse) => Movements.Where(m => m.ItemId == item && m.WarehouseId == warehouse).Sum(m => m.Quantity);
 }

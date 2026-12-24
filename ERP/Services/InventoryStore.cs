@@ -1,11 +1,22 @@
 using System.Text.Json;
 using InventoryProcurement.Models;
 namespace InventoryProcurement.Services;
+public sealed class DataFileException(string message, Exception? inner=null) : Exception(message,inner);
 public sealed class InventoryStore(string path)
 {
     private readonly object gate = new();
     private readonly JsonSerializerOptions json = new() { WriteIndented = true };
-    private InventoryData Load() => File.Exists(path) ? JsonSerializer.Deserialize<InventoryData>(File.ReadAllText(path),json) ?? throw new InvalidDataException("Invalid data file.") : new();
+    private InventoryData Load()
+    {
+        if(!File.Exists(path)) return new();
+        InventoryData? d;
+        try { d=JsonSerializer.Deserialize<InventoryData>(File.ReadAllText(path),json); }
+        catch(JsonException e) { throw new DataFileException("The data file is damaged and cannot be read.",e); }
+        catch(Exception e) when(e is IOException or UnauthorizedAccessException) { throw new DataFileException("The data file cannot be opened. Another program may be using it.",e); }
+        if(d is null || new System.Collections.IEnumerable?[] { d.Items,d.Warehouses,d.Suppliers,d.Requisitions,d.Orders,d.Movements,d.Events }.Any(rows=>rows is null || rows.Cast<object?>().Contains(null)))
+            throw new DataFileException("The data file is damaged and cannot be read.");
+        return d;
+    }
     public InventoryData Snapshot() { lock(gate) return Load(); }
     private void Change(Action<InventoryData> action)
     {
@@ -70,7 +81,7 @@ public sealed class InventoryStore(string path)
         ItemFor(d,r.ItemId);
         if(!d.Suppliers.Any(x=>x.Id==supplier && x.Active)) throw new ArgumentException("Active supplier not found.");
         Positive(qty); Positive(price);
-        if(qty>r.Quantity-d.Orders.Where(x=>x.RequisitionId==req).Sum(x=>x.Quantity)) throw new ArgumentException("Quantity exceeds unallocated approval.");
+        if(qty>d.Unallocated(r)) throw new ArgumentException("Quantity exceeds unallocated approval.");
         currency=Required(currency,"Currency").ToUpperInvariant();
         if(currency.Length!=3 || !currency.All(c=>c>='A' && c<='Z')) throw new ArgumentException("Use a three-letter currency code.");
         int id=Next(d.Orders,x=>x.Id);
@@ -79,7 +90,8 @@ public sealed class InventoryStore(string path)
     public void Receive(int order,int wh,decimal qty,string actor) => Change(d=>{
         int i=d.Orders.FindIndex(x=>x.Id==order); if(i<0) throw new ArgumentException("Order not found.");
         var o=d.Orders[i]; var r=d.Requisitions.Single(x=>x.Id==o.RequisitionId);
-        ItemFor(d,r.ItemId); WarehouseFor(d,wh); Positive(qty);
+        // Goods already on order can still arrive after the item is deactivated.
+        WarehouseFor(d,wh); Positive(qty);
         if(qty>o.Quantity-o.Received) throw new ArgumentException("Receipt exceeds outstanding quantity.");
         d.Orders[i]=o with { Received=o.Received+qty };
         Move(d,r.ItemId,wh,qty,"Receipt","PO-"+order,actor); Log(d,"Received","PO-"+order,actor);

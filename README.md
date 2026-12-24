@@ -30,7 +30,7 @@ dotnet run --project Tests/Tests.csproj
 
 ## Data and design
 
-The file is created at ERP/Data/inventory.json on the first change when running with the project content root. Back it up while the application is stopped. The store serializes changes within one application process and replaces the file after successful validation. Run only one instance against a given file.
+The file is created at ERP/Data/inventory.json on the first change when running with the project content root. Back it up while the application is stopped. The store serializes changes within one application process and replaces the file after successful validation. Run only one instance against a given file. If the file is damaged or in use, the application shows an explanation and leaves the file unchanged. Git ignores ERP/Data, so the data is not backed up with the code.
 
 The domain records live in ERP/Models, transaction rules in ERP/Services, MVC actions in ERP/Controllers and the dashboard in ERP/Views. Tests exercise the transaction service using temporary files.
 

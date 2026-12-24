@@ -17,13 +17,13 @@ string Wh(int id)=>d.Warehouses.FirstOrDefault(x=>x.Id==id)?.Code ?? "?";
 <div><strong>@d.Requisitions.Count(x=>x.Status=="Pending")</strong><span>Pending requests</span></div>
 <div><strong>@d.Orders.Count(x=>x.Received<x.Quantity)</strong><span>Open orders</span></div></div>
 @if(d.Items.Count==0 && d.Warehouses.Count==0 && d.Suppliers.Count==0){
-<form method="post" action="/Home/Execute"><input type="hidden" name="operation" value="seed"/><button>Load sample data</button></form>
+<form method="post" action="/Home/Execute" asp-antiforgery="true"><input type="hidden" name="operation" value="seed"/><button>Load sample data</button></form>
 }
 <p class="muted">Local demonstration workspace. Actor names are entered manually.</p></section>
 <section id="actions"><h2>Operations</h2><div class="forms">
 @foreach(var form in Model.Forms){
 <details><summary>@form.Title</summary>
-<form method="post" action="/Home/Execute">
+<form method="post" action="/Home/Execute" asp-antiforgery="true">
 <input type="hidden" name="operation" value="@form.Action"/>
 @foreach(var field in form.Fields){
 <label>@field.Label

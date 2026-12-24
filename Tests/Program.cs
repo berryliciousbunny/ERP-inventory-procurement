@@ -32,6 +32,24 @@ try
     Check(store.Snapshot().Balance(1,2)==2,"Signed adjustment");
     store.Receive(1,1,6,"Receiver");
     Check(store.Snapshot().Orders[0].Received==10,"Order fully received");
+    store.Request(1,3,DateTime.Today.ToString("yyyy-MM-dd"),"Last order","Requester");
+    store.Decide(2,true,"","Approver");
+    Check(store.Snapshot().Unallocated(store.Snapshot().Requisitions[0])==2 && store.Snapshot().Unallocated(store.Snapshot().Requisitions[1])==3,"Unallocated quantity");
+    store.CreateOrder(2,1,3,2.5m,"USD","Buyer");
+    Check(store.Snapshot().Unallocated(store.Snapshot().Requisitions[1])==0,"Fully ordered request has nothing left");
+    store.SetItemActive(1,false);
+    decimal before=store.Snapshot().Balance(1,1);
+    store.Receive(2,1,3,"Receiver");
+    Check(store.Snapshot().Balance(1,1)==before+3,"Receipt after item deactivated");
+    Reject(()=>store.Issue(1,1,1,"ISS-3","Operator"),"Issue of inactive item rejected");
+    foreach(var bad in new[] { "{bad","","null","{\"Items\":null}","{\"Items\":[null]}" })
+    {
+        var file=Path.Combine(dir,"bad.json"); File.WriteAllText(file,bad);
+        var broken=new InventoryStore(file); int failures=0;
+        try { broken.Snapshot(); } catch(DataFileException) { failures++; }
+        try { broken.AddWarehouse("W","W"); } catch(DataFileException) { failures++; }
+        Check(failures==2 && File.ReadAllText(file)==bad,"Damaged file reported and kept: "+(bad==""?"(empty)":bad));
+    }
     Check(new InventoryStore(Path.Combine(dir,"data.json")).Snapshot().Movements.Count>0,"Persistence round trip");
     Console.WriteLine(count+" checks passed.");
 }

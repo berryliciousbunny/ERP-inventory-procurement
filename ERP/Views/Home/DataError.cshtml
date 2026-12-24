@@ -1,0 +1,11 @@
+@model string
+@{ Layout = null; }
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Data file problem</title><link rel="stylesheet" href="/css/erp.css"/></head>
+<body><header><div class="wrap"><small>ERP WORKSPACE</small><h1>Inventory & Procurement</h1></div></header>
+<main class="wrap"><section><h2>Your data could not be loaded</h2>
+<p class="error">@Model</p>
+<p>The file has been left as it is, and nothing was saved. It is <code>Data/inventory.json</code> in the application folder.</p>
+<p>If the file is in use, close the other program and try again. If it is damaged, stop the application, keep a copy of the file, and replace it with your latest backup.</p>
+<p><a href="/">Try again</a></p></section></main></body></html>

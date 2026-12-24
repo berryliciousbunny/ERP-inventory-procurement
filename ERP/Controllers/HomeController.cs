@@ -7,14 +7,14 @@ public record Choice(string Value,string Label);
 public record Field(string Name,string Label,string Type="text",List<Choice>? Options=null,string? Default=null);
 public record FormSpec(string Action,string Title,List<Field> Fields);
 public record Dashboard(InventoryData Data,List<FormSpec> Forms);
-public class HomeController(InventoryStore store) : Controller
+public class HomeController(InventoryStore store,ILogger<HomeController> logger) : Controller
 {
     private static List<FormSpec> Forms(InventoryData d)
     {
         List<Choice> Items()=>d.Items.Where(x=>x.Active).Select(x=>new Choice(x.Id.ToString(),x.Code+" · "+x.Name)).ToList();
         List<Choice> Wh()=>d.Warehouses.Select(x=>new Choice(x.Id.ToString(),x.Code+" · "+x.Name)).ToList();
         List<Choice> Suppliers()=>d.Suppliers.Where(x=>x.Active).Select(x=>new Choice(x.Id.ToString(),x.Name)).ToList();
-        List<Choice> Reqs(string status)=>d.Requisitions.Where(x=>x.Status==status).Select(x=>new Choice(x.Id.ToString(),"REQ-"+x.Id)).ToList();
+        List<Choice> Reqs(string status)=>d.Requisitions.Where(x=>x.Status==status && d.Unallocated(x)>0).Select(x=>new Choice(x.Id.ToString(),"REQ-"+x.Id)).ToList();
         List<Choice> Orders()=>d.Orders.Where(x=>x.Received<x.Quantity).Select(x=>new Choice(x.Id.ToString(),"PO-"+x.Id)).ToList();
         Field Item()=>new("item","Item","select",Items());
         Field Warehouse(string name="wh",string label="Warehouse")=>new(name,label,"select",Wh());
@@ -35,8 +35,18 @@ public class HomeController(InventoryStore store) : Controller
             new("adjust","Post adjustment",[Item(),Warehouse(),new("qty","Signed difference","number"),new("reason","Approval reason"),Actor()])
         ];
     }
-    public IActionResult Index() { var d=store.Snapshot(); return View(new Dashboard(d,Forms(d))); }
-    [HttpPost]
+    public IActionResult Index()
+    {
+        try { var d=store.Snapshot(); return View(new Dashboard(d,Forms(d))); }
+        catch(DataFileException e) { return DataError(e); }
+    }
+    private ViewResult DataError(DataFileException e)
+    {
+        logger.LogError(e,"Data file could not be read.");
+        Response.StatusCode=StatusCodes.Status500InternalServerError;
+        return View("DataError",e.Message);
+    }
+    [HttpPost, ValidateAntiForgeryToken]
     public IActionResult Execute(string operation)
     {
         string S(string k)=>Request.Form[k].ToString();
@@ -66,6 +76,7 @@ public class HomeController(InventoryStore store) : Controller
             TempData["Message"]="Change saved.";
         }
         catch(ArgumentException e) { TempData["Error"]=e.Message; }
+        catch(DataFileException e) { return DataError(e); }
         return RedirectToAction(nameof(Index));
     }
 }
