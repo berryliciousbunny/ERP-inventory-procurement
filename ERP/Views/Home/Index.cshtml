@@ -1,0 +1,64 @@
+@model InventoryProcurement.Controllers.Dashboard
+@using System.Globalization
+@{ Layout = null; var d=Model.Data;
+string Item(int id)=>d.Items.FirstOrDefault(x=>x.Id==id)?.Code ?? "?";
+string Wh(int id)=>d.Warehouses.FirstOrDefault(x=>x.Id==id)?.Code ?? "?";
+}
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Inventory & Procurement</title><link rel="stylesheet" href="/css/erp.css"/></head>
+<body><header><div class="wrap"><small>ERP WORKSPACE</small><h1>Inventory & Procurement</h1><p>Stock operations and purchasing</p></div></header>
+<main class="wrap">
+<nav><a href="#overview">Overview</a><a href="#actions">Operations</a><a href="#stock">Stock</a><a href="#purchasing">Purchasing</a><a href="#history">History</a></nav>
+@if(TempData["Message"] is string msg){<p class="notice">@msg</p>}
+@if(TempData["Error"] is string err){<p class="error">@err</p>}
+<section id="overview"><h2>Overview</h2><div class="cards">
+<div><strong>@d.Items.Count</strong><span>Items</span></div><div><strong>@d.Warehouses.Count</strong><span>Warehouses</span></div>
+<div><strong>@d.Requisitions.Count(x=>x.Status=="Pending")</strong><span>Pending requests</span></div>
+<div><strong>@d.Orders.Count(x=>x.Received<x.Quantity)</strong><span>Open orders</span></div></div>
+@if(d.Items.Count==0 && d.Warehouses.Count==0 && d.Suppliers.Count==0){
+<form method="post" action="/Home/Execute"><input type="hidden" name="operation" value="seed"/><button>Load sample data</button></form>
+}
+<p class="muted">Local demonstration workspace. Actor names are entered manually.</p></section>
+<section id="actions"><h2>Operations</h2><div class="forms">
+@foreach(var form in Model.Forms){
+<details><summary>@form.Title</summary>
+<form method="post" action="/Home/Execute">
+<input type="hidden" name="operation" value="@form.Action"/>
+@foreach(var field in form.Fields){
+<label>@field.Label
+@if(field.Type=="select"){
+<select name="@field.Name" required><option value="">Select</option>
+@foreach(var option in field.Options ?? new()){<option value="@option.Value">@option.Label</option>}
+</select>
+}else{
+<input name="@field.Name" type="@field.Type" value="@field.Default" step="@(field.Type=="number"?"0.0001":null)" required="@(field.Name!="reason" || form.Action!="decide")"/>
+}
+</label>
+}
+<button type="submit">Save</button>
+</form></details>
+}
+</div></section>
+<section id="stock"><h2>Stock by warehouse</h2>
+<div class="scroll"><table><thead><tr><th>Item</th><th>Warehouse</th><th>On hand</th><th>Reorder point</th><th>State</th></tr></thead><tbody>
+@foreach(var item in d.Items){foreach(var wh in d.Warehouses){var qty=d.Balance(item.Id,wh.Id);
+<tr><td>@item.Code · @item.Name</td><td>@wh.Code</td><td>@qty</td><td>@item.ReorderPoint</td><td>@(qty<item.ReorderPoint?"Low":"OK")</td></tr>
+}}
+</tbody></table></div>
+<h3>Suppliers</h3><div class="scroll"><table><thead><tr><th>Name</th><th>Contact</th><th>Status</th></tr></thead><tbody>
+@foreach(var s in d.Suppliers){<tr><td>@s.Name</td><td>@s.Contact</td><td>@(s.Active?"Active":"Inactive")</td></tr>}
+</tbody></table></div></section>
+<section id="purchasing"><h2>Requisitions</h2><div class="scroll"><table><thead><tr><th>Request</th><th>Item</th><th>Qty</th><th>Needed</th><th>Reason</th><th>Status</th></tr></thead><tbody>
+@foreach(var r in d.Requisitions.OrderByDescending(x=>x.Id)){<tr><td>REQ-@r.Id</td><td>@Item(r.ItemId)</td><td>@r.Quantity</td><td>@r.NeededDate</td><td>@r.Reason</td><td>@r.Status @r.DecisionReason</td></tr>}
+</tbody></table></div>
+<h2>Purchase orders</h2><div class="scroll"><table><thead><tr><th>Order</th><th>Request</th><th>Supplier</th><th>Ordered</th><th>Received</th><th>Open</th><th>Unit price</th></tr></thead><tbody>
+@foreach(var o in d.Orders.OrderByDescending(x=>x.Id)){<tr><td>PO-@o.Id</td><td>REQ-@o.RequisitionId</td><td>@d.Suppliers.FirstOrDefault(x=>x.Id==o.SupplierId)?.Name</td><td>@o.Quantity</td><td>@o.Received</td><td>@(o.Quantity-o.Received)</td><td>@o.UnitPrice @o.Currency</td></tr>}
+</tbody></table></div></section>
+<section id="history"><h2>Movement history</h2><div class="scroll"><table><thead><tr><th>Time UTC</th><th>Item</th><th>Warehouse</th><th>Type</th><th>Qty</th><th>Reference</th><th>Actor</th></tr></thead><tbody>
+@foreach(var m in d.Movements.OrderByDescending(x=>x.Id)){<tr><td>@m.Time.ToString("u")</td><td>@Item(m.ItemId)</td><td>@Wh(m.WarehouseId)</td><td>@m.Type</td><td>@m.Quantity</td><td>@m.Reference</td><td>@m.Actor</td></tr>}
+</tbody></table></div>
+<h3>Document events</h3><div class="scroll"><table><thead><tr><th>Time UTC</th><th>Action</th><th>Reference</th><th>Actor</th></tr></thead><tbody>
+@foreach(var e in d.Events.OrderByDescending(x=>x.Id)){<tr><td>@e.Time.ToString("u")</td><td>@e.Action</td><td>@e.Reference</td><td>@e.Actor</td></tr>}
+</tbody></table></div></section>
+</main></body></html>
