@@ -1,0 +1,5 @@
+@model List<FormSpec>
+@{ ViewData["Title"] = "Actions"; ViewData["About"] = "Choose what you want to do."; }
+<div class="tiles">
+@foreach (var f in Model.Where(f => f.Operation != "seed")) { <partial name="_ActionTile" model="f" /> }
+</div>

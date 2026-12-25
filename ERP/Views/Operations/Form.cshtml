@@ -1,0 +1,43 @@
+@model FormPage
+@{
+    var form = Model.Form;
+    ViewData["Title"] = form.Title; ViewData["About"] = form.About + "."; ViewData["Page"] = form.Page;
+    var missing = form.Fields.Where(f => f.Required && f.Options is { Count: 0 }).Select(f => f.Label.ToLowerInvariant()).ToList();
+}
+<section class="card form">
+@if (missing.Count > 0)
+{
+    <p class="empty">There is nothing to choose for "@string.Join("\" or \"", missing)" yet, so this can't be done right now.</p>
+}
+else
+{
+<form method="post" action="/Operations/Execute" asp-antiforgery="true">
+    <input type="hidden" name="operation" value="@form.Operation" />
+    @foreach (var field in form.Fields)
+    {
+        var value = Model.Values.GetValueOrDefault(field.Name) ?? field.Default;
+        var hint = field.Hint is null ? null : "hint-" + field.Name;
+        <div class="field"><label for="f-@field.Name">@field.Label</label>
+        @if (field.Type == "select")
+        {
+            <select id="f-@field.Name" name="@field.Name" required="@field.Required" aria-describedby="@hint">
+                <option value="">@(field.Required ? "Choose…" : "None")</option>
+                @foreach (var o in field.Options ?? []) { <option value="@o.Value" selected="@(o.Value == value)" data-qty="@o.Quantity">@o.Label</option> }
+            </select>
+        }
+        else if (field.Type == "number")
+        {
+            <input id="f-@field.Name" name="@field.Name" type="number" value="@value" min="0" step="0.0001" inputmode="decimal" required="@field.Required" aria-describedby="@hint" />
+        }
+        else
+        {
+            <input id="f-@field.Name" name="@field.Name" type="@field.Type" value="@(field.Type == "password" ? null : value)" maxlength="@(field.Name == "note" ? 200 : 250)" autocomplete="@(field.Type == "password" ? "new-password" : "off")" required="@field.Required" aria-describedby="@hint" />
+        }
+        @if (hint is not null) { <small id="@hint">@field.Hint</small> }
+        </div>
+    }
+    <div class="buttons"><button class="btn primary">Save</button><a class="btn" href="/@Model.Role/@form.Page">Cancel</a></div>
+</form>
+}
+@if (missing.Count > 0) { <div class="buttons"><a class="btn" href="/@Model.Role/@form.Page">Go back</a></div> }
+</section>

@@ -1,0 +1,3 @@
+@model Panel
+@{ ViewData["Title"] = "Requests"; ViewData["About"] = "What your team has asked for."; }
+<partial name="_Requisitions" model="(Model.Data, Model.Data.Requisitions.AsEnumerable(), true)" />

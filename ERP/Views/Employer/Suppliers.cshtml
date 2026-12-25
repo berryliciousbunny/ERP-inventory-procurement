@@ -1,0 +1,4 @@
+@model Panel
+@{ ViewData["Title"] = "Suppliers"; ViewData["About"] = "Who you buy from."; }
+@section Buttons { <a class="btn primary" href="/Operations/Form?operation=supplier">Add a supplier</a> }
+<partial name="_Suppliers" model="Model.Data" />

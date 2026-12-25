@@ -1,0 +1,4 @@
+@model Panel
+@{ ViewData["Title"] = "My requests"; ViewData["About"] = "What you have asked for, and the answers."; }
+@section Buttons { <a class="btn primary" href="/Operations/Form?operation=request">Request an item</a> }
+<partial name="_Requisitions" model="(Model.Data, Model.Data.Requisitions.Where(r => r.RequesterId == Model.UserId), false)" />

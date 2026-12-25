@@ -1,0 +1,16 @@
+@model InventoryData
+<section class="card" data-list>
+<div class="filters">
+    <partial name="_Filters" model='("wh", "Warehouse", Model.Warehouses.Select(w => w.Code))' />
+    <partial name="_Filters" model='("state", "Stock level", (IEnumerable<string>)["Low", "OK", "Inactive"])' />
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Item</th><th>Warehouse</th><th class="num">In stock</th><th class="num">Reorder point</th><th>Level</th></tr></thead>
+<tbody>
+@foreach (var s in Model.Stock())
+{
+    var state = !s.Item.Active ? "Inactive" : Model.IsLow(s) ? "Low" : "OK";
+    <tr data-wh="@s.Warehouse.Code" data-state="@state"><td><strong>@s.Item.Name</strong><small>@s.Item.Code</small></td><td>@s.Warehouse.Code</td><td class="num">@Forms.Number(s.Quantity) @s.Item.Unit</td><td class="num">@Forms.Number(s.Item.ReorderPoint)</td><td><partial name="_Badge" model="state" /></td></tr>
+}
+</tbody></table></div>
+<p class="empty" hidden>Nothing to show here.</p></section>

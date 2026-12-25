@@ -1,50 +1,60 @@
-﻿<!DOCTYPE html>
+@{
+    var role = Roles.All.FirstOrDefault(User.IsInRole);
+    var page = ViewData["Page"] as string ?? (string.Equals(role, (string?)ViewContext.RouteData.Values["controller"], StringComparison.OrdinalIgnoreCase) ? (string?)ViewContext.RouteData.Values["action"] : null);
+    bool Current(Page p) => string.Equals(p.Action, page, StringComparison.OrdinalIgnoreCase);
+}
+<!doctype html>
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - InventoryProcurement</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/InventoryProcurement.styles.css" asp-append-version="true" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] · Inventory & Procurement</title>
+    <link rel="icon" href="~/favicon.ico" />
+    <link rel="stylesheet" href="~/css/erp.css" asp-append-version="true" />
+    <script src="~/js/erp.js" asp-append-version="true" defer></script>
 </head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">InventoryProcurement</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
-                    </ul>
-                </div>
+<body class="@(role?.ToLowerInvariant() ?? "guest")">
+<header class="top">
+    <a class="brand" href="/"><partial name="_Icon" model='"box"' /><span>Inventory & Procurement</span></a>
+    @if (role is not null)
+    {
+        <details class="menu"><summary class="btn primary"><partial name="_Icon" model='"bolt"' />New action</summary>
+            <div class="menu-list" >
+            @foreach (var f in Forms.Menu(role).Where(f => f.Operation != "seed"))
+            {
+                <a class="menu-item" href="/Operations/Form?operation=@f.Operation"><partial name="_Icon" model="f.Icon" />@f.Title</a>
+            }
             </div>
+        </details>
+        <details class="menu"><summary class="btn"><partial name="_Icon" model='"user"' />@User.Identity!.Name</summary>
+            <div class="menu-list">
+                <p class="menu-note">Logged in as @role.ToLowerInvariant()</p>
+                <a class="menu-item" href="/Account/Password"><partial name="_Icon" model='"key"' />Change password</a>
+                <form method="post" action="/Account/Logout" asp-antiforgery="true"><button class="menu-item"><partial name="_Icon" model='"logout"' />Log out</button></form>
+            </div>
+        </details>
+    }
+</header>
+<div class="@(role is null ? "alone" : "shell")">
+    @if (role is not null)
+    {
+        <nav class="side" aria-label="Pages">
+            <details class="pages" open>
+                <summary class="btn"><partial name="_Icon" model='"menu"' />@(Pages.For(role).FirstOrDefault(Current)?.Label ?? "Pages")</summary>
+                @foreach (var p in Pages.For(role))
+                {
+                    <a class="side-item" href="/@role/@(p.Action == "Index" ? "" : p.Action)" aria-current="@(Current(p) ? "page" : null)"><partial name="_Icon" model="p.Icon" />@p.Label</a>
+                }
+            </details>
         </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
-
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - InventoryProcurement - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-        </div>
-    </footer>
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
-    @await RenderSectionAsync("Scripts", required: false)
+    }
+    <main>
+        <div class="title"><div><h1>@ViewData["Title"]</h1>@if (ViewData["About"] is string about) { <p>@about</p> }</div>
+        @await RenderSectionAsync("Buttons", required: false)</div>
+        @if (TempData["Message"] is string message) { <p class="notice" role="status">@message</p> }
+        @if (ViewData["Error"] is string error) { <p class="error" role="alert">@error</p> }
+        @RenderBody()
+    </main>
+</div>
 </body>
 </html>

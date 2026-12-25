@@ -1,0 +1,2 @@
+@model IEnumerable<(string Href, int Count, string Label)>
+<div class="stats">@foreach (var (href, count, label) in Model) { <a class="stat" href="@href"><strong>@count</strong><span>@label</span></a> }</div>

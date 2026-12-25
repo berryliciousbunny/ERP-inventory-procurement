@@ -1,0 +1,4 @@
+@model Panel
+@{ ViewData["Title"] = "Stock"; ViewData["About"] = "What is in each warehouse."; }
+@section Buttons { <div class="buttons"><a class="btn primary" href="/Operations/Form?operation=issue">Issue stock</a><a class="btn primary" href="/Operations/Form?operation=transfer">Move stock</a></div> }
+<partial name="_Stock" model="Model.Data" />

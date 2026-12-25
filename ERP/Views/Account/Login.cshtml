@@ -1,0 +1,6 @@
+@{ ViewData["Title"] = "Welcome back"; ViewData["About"] = "Log in to open your panel."; }
+<section class="card form"><form method="post" action="/Account/Login" asp-antiforgery="true">
+    <div class="field"><label for="username">Username</label><input id="username" name="username" value="@ViewData["Username"]" autocomplete="username" required autofocus /></div>
+    <div class="field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required /></div>
+    <div class="buttons"><button class="btn primary">Log in</button></div>
+</form></section>

@@ -1,0 +1,12 @@
+@model Panel
+@{ ViewData["Title"] = "Deliveries"; ViewData["About"] = "Orders that are on their way."; }
+@{ var d = Model.Data; var open = d.Orders.Where(o => o.Received < o.Quantity).ToList(); }
+<section class="card" data-list>
+<div class="filters"><partial name="_Filters" model='("item", "Item", open.Select(d.OrderItemCode))' /></div>
+<div class="scroll"><table><thead><tr><th>Order</th><th>Item</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Still to come</th><th>Next step</th></tr></thead><tbody>
+@foreach (var o in open)
+{
+    var left = Forms.Number(o.Quantity - o.Received);
+    <tr data-item="@d.OrderItemCode(o)"><td>PO-@o.Id</td><td>@d.OrderItemCode(o)</td><td class="num">@Forms.Number(o.Quantity)</td><td class="num">@Forms.Number(o.Received)</td><td class="num">@left</td><td class="row-buttons"><a class="btn small primary" href="/Operations/Form?operation=receive&id=@o.Id&qty=@left">Receive</a></td></tr>
+}
+</tbody></table></div><p class="empty" hidden>Nothing to show here.</p></section>

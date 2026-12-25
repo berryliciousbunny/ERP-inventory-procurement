@@ -1,0 +1,15 @@
+@model Panel
+@{ ViewData["Title"] = "History"; ViewData["About"] = "The latest 200 stock movements."; }
+@{ var d = Model.Data; }
+<section class="card" data-list>
+<div class="filters">
+    <partial name="_Filters" model='("item", "Item", d.Items.Select(i => i.Code))' />
+    <partial name="_Filters" model='("wh", "Warehouse", d.Warehouses.Select(w => w.Code))' />
+    <partial name="_Filters" model='("type", "Type", d.Movements.Select(m => m.Type))' />
+</div>
+<div class="scroll"><table><thead><tr><th>Time (UTC)</th><th>Type</th><th>Item</th><th>Warehouse</th><th class="num">Change</th><th>Reason or record</th><th>By</th></tr></thead><tbody>
+@foreach (var m in d.Movements)
+{
+    <tr data-item="@d.ItemCode(m.ItemId)" data-wh="@d.WarehouseCode(m.WarehouseId)" data-type="@m.Type"><td>@m.Time.ToString("d MMM yyyy, HH:mm")</td><td>@m.Type</td><td>@d.ItemCode(m.ItemId)</td><td>@d.WarehouseCode(m.WarehouseId)</td><td class="num">@(m.Quantity > 0 ? "+" : "")@Forms.Number(m.Quantity)</td><td class="wrap">@m.Reference</td><td>@m.Actor</td></tr>
+}
+</tbody></table></div><p class="empty" hidden>Nothing to show here.</p></section>

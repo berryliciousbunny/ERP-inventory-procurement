@@ -1,0 +1,17 @@
+@model Panel
+@{ ViewData["Title"] = "Orders"; ViewData["About"] = "Purchase orders and what has arrived."; }
+@section Buttons { <a class="btn primary" href="/Operations/Form?operation=order">Create a purchase order</a> }
+@{ var d = Model.Data; }
+<section class="card" data-list>
+<div class="filters">
+    <partial name="_Filters" model='("status", "Status", (IEnumerable<string>)["Ordered", "Partly received", "Received"])' />
+    <partial name="_Filters" model='("supplier", "Supplier", d.Suppliers.Select(s => s.Name))' />
+</div>
+<div class="scroll"><table><thead><tr><th>Order</th><th>Item</th><th>Supplier</th><th class="num">Ordered</th><th class="num">Received</th><th class="num">Price for one</th><th>Status</th></tr></thead><tbody>
+@foreach (var o in d.Orders)
+{
+    var status = o.Received == 0 ? "Ordered" : o.Received < o.Quantity ? "Partly received" : "Received";
+    var supplier = d.Suppliers.FirstOrDefault(s => s.Id == o.SupplierId)?.Name;
+    <tr data-status="@status" data-supplier="@supplier"><td>PO-@o.Id<small>for REQ-@o.RequisitionId</small></td><td>@d.OrderItemCode(o)</td><td>@supplier</td><td class="num">@Forms.Number(o.Quantity)</td><td class="num">@Forms.Number(o.Received)</td><td class="num">@Forms.Number(o.UnitPrice) @o.Currency</td><td><partial name="_Badge" model="status" /></td></tr>
+}
+</tbody></table></div><p class="empty" hidden>Nothing to show here.</p></section>

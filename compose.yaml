@@ -1,0 +1,40 @@
+name: erp
+services:
+  db:
+    image: mcr.microsoft.com/mssql/server:2025-CU9-ubuntu-24.04
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${DB_PASSWORD:?Copy .env.example to .env and fill it in}
+      MSSQL_MEMORY_LIMIT_MB: "1536"
+    volumes: [db-data:/var/opt/mssql]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  app:
+    build: { context: ., target: app }
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      ConnectionStrings__Erp: Server=db;Database=Erp;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True
+      Seed__AdminPassword: ${ADMIN_PASSWORD:?Copy .env.example to .env and fill it in}
+      Seed__EmployerPassword: ${EMPLOYER_PASSWORD:-}
+      Seed__EmployeePassword: ${EMPLOYEE_PASSWORD:-}
+      Seed__SampleData: ${SAMPLE_DATA:-false}
+    volumes: [keys:/app/keys]
+    # Reachable from this computer only.
+    ports: ["127.0.0.1:5080:8080"]
+
+  tests:
+    profiles: [tests]
+    build: { context: ., target: tests }
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      ERP_TEST_CONNECTION: Server=db;User Id=sa;Password=${DB_PASSWORD};TrustServerCertificate=True
+
+volumes:
+  db-data:
+  keys:

@@ -1,0 +1,10 @@
+@model InventoryData
+<section class="card" data-list>
+<div class="filters"><partial name="_Filters" model='("status", "Status", (IEnumerable<string>)["Active", "Inactive"])' /></div>
+<div class="scroll"><table><thead><tr><th>Name</th><th>Contact</th><th>Status</th><th>Change</th></tr></thead><tbody>
+@foreach (var s in Model.Suppliers)
+{
+    var status = s.Active ? "Active" : "Inactive";
+    <tr data-status="@status"><td><strong>@s.Name</strong></td><td>@s.Contact</td><td><partial name="_Badge" model="status" /></td><td class="row-buttons"><a class="btn small" href="/Operations/Form?operation=supplier-active&id=@s.Id&active=@(s.Active ? "false" : "true")">@(s.Active ? "Deactivate" : "Activate")</a></td></tr>
+}
+</tbody></table></div><p class="empty" hidden>Nothing to show here.</p></section>

@@ -1,45 +1,73 @@
 # ERP Inventory & Procurement
 
-ASP.NET Core MVC application using C# and .NET 10. The application stores data in a local JSON file and runs without a database server or third-party NuGet packages.
+ASP.NET Core MVC application using C#, .NET 10, Entity Framework Core and SQL Server. Each user logs in and works in the panel for their role.
 
-## Run
+## Run with Docker
 
-Install the .NET 10 SDK, then from this folder run
+You need Docker Desktop with about 2 GB of free memory for SQL Server.
+
+1. Copy `.env.example` to `.env` and fill in the passwords. Git ignores `.env`.
+2. From this folder run
 
 ```powershell
-dotnet run --project ERP/InventoryProcurement.csproj --no-launch-profile --urls http://localhost:5080
+docker compose up -d --build --wait db app
 ```
 
-Open http://localhost:5080. Use **Load sample data** on an empty workspace, or add your own items, warehouses and suppliers.
+3. Open http://localhost:5080 and log in as `admin`, `employer` or `employee` with the passwords from `.env`.
+
+By starting the database container you accept the SQL Server license terms. The Developer edition is free for development and testing, not for production.
+
+`docker compose stop` stops the application and keeps the data. `docker compose down -v` also deletes the database.
+
+The passwords in `.env` only create accounts that do not exist yet. Editing them later does not change existing accounts, so use the Password page or the admin panel instead.
+
+## Roles
+
+| Role | Can do | Matches in the requirements |
+| --- | --- | --- |
+| Admin | Accounts and roles, items, warehouses, suppliers, activity log | Administrator |
+| Employer | Approve or reject requests, create orders, adjust stock, maintain suppliers, view all stock and purchasing | Approver, buyer, inventory manager, finance viewer |
+| Employee | Submit and follow own requests, receive, issue and transfer stock | Requester, warehouse operator |
+
+Each section of a panel is its own page, such as `/Employer/Requests`. The New action menu opens the form for each operation. Forms offer fixed lists for units, currencies and reasons, with a note for anything else; the lists are in `Forms.cs`.
+
+Each account has one role. The server checks the role on every page and every change. Nobody can decide their own request. Disabling an account, resetting its password or changing its role ends its open sessions. Five wrong passwords lock an account for 15 minutes.
 
 ## Workflow
 
-1. Submit a requisition for an item.
-2. Approve or reject the pending request.
-3. Create a purchase order from the approved quantity.
-4. Receive all or part of the order into a warehouse.
-5. Issue, transfer or adjust stock using the Operations forms.
-6. Review stock, low-stock indicators, orders and movement history on the dashboard.
+1. An employee submits a requisition.
+2. An employer approves or rejects it, then creates a purchase order from the approved quantity.
+3. An employee receives all or part of the order into a warehouse, and issues or transfers stock.
+4. An employer reviews stock and history, and adjusts stock after a count.
 
-## Verification
+## Tests
 
 ```powershell
-dotnet build ERP/InventoryProcurement.csproj
-dotnet run --project Tests/Tests.csproj
+docker compose run --rm --build tests
 ```
 
-## Data and design
+The tests create temporary databases on the SQL Server container and delete them afterwards. They cover the stock and purchasing rules, simultaneous changes, login, logout and what each role can and cannot do.
 
-The file is created at ERP/Data/inventory.json on the first change when running with the project content root. Back it up while the application is stopped. The store serializes changes within one application process and replaces the file after successful validation. Run only one instance against a given file. If the file is damaged or in use, the application shows an explanation and leaves the file unchanged. Git ignores ERP/Data, so the data is not backed up with the code.
+## Run without Docker
 
-The domain records live in ERP/Models, transaction rules in ERP/Services, MVC actions in ERP/Controllers and the dashboard in ERP/Views. Tests exercise the transaction service using temporary files.
+Install the .NET 10 SDK and have a SQL Server available. Set `ConnectionStrings__Erp` to its connection string and `Seed__AdminPassword` for the first start, then run
+
+```powershell
+dotnet run --project ERP/InventoryProcurement.csproj
+```
+
+## Design
+
+Records are in `ERP/Models`, along with the pages in each role's menu (`Pages.cs`) and the operations each role may run (`Forms.cs`). Transaction rules are in `ERP/Services`, the database and its migrations in `ERP/Data`, and one controller and view folder per panel. The application updates the database when it starts. Changes run one at a time inside a database transaction, so simultaneous changes cannot overdraw stock.
+
+After changing a record, add a migration with `dotnet ef migrations add <Name> --project ERP -o Data/Migrations`.
 
 ## Current scope
 
-This is a local working MVP. Requisitions and purchase orders each contain one item. An approved requisition can be split across multiple orders. Stock availability equals on-hand stock because reservations are outside this version. Adjustments record the entered actor and reason directly. Actor names are entered manually and do not establish identity or permissions. Master records can be created and items and suppliers activated or deactivated.
+This is a working version for local use. Requisitions and purchase orders each contain one item. An approved requisition can be split across multiple orders. Panels show the latest 200 movements and activity entries.
 
-The application has no multi-user identity enforcement, production database, approval threshold routing, draft requisition workflow, returns, reversal workflow, accounting integration or automated backups. These require further design before deployment to a shared production environment. The JSON store is intended for local use and small demonstrations. The original requirements propose a relational database for a later implementation.
+Before shared or production use it still needs HTTPS, a licensed SQL Server edition, a database account with fewer rights than `sa`, and backups. Draft requisitions, orders with several items, approval thresholds, report filters, reservations, returns, reversals and accounting integration are not built.
 
 ## Business decisions
 
-Confirm approval thresholds and separation of duties, currency and costing policies, unit conversions, retention, and whether stock reservations and returns are required. The low-stock indicator uses a strict less-than comparison.
+Confirm approval thresholds, currency and costing policies, unit conversions, retention, and whether stock reservations and returns are required. The low-stock indicator uses a strict less-than comparison.

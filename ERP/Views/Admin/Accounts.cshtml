@@ -1,0 +1,23 @@
+@model Panel
+@{ ViewData["Title"] = "Accounts"; ViewData["About"] = "Who can log in, and what they can use."; }
+@section Buttons { <a class="btn primary" href="/Operations/Form?operation=user-add">Add an account</a> }
+<section class="card" data-list>
+<div class="filters">
+    <partial name="_Filters" model='("role", "Role", (IEnumerable<string>)Roles.All)' />
+    <partial name="_Filters" model='("status", "Status", (IEnumerable<string>)["Enabled", "Disabled"])' />
+</div>
+<div class="scroll"><table><thead><tr><th>Username</th><th>Role</th><th>Status</th><th>Change</th></tr></thead><tbody>
+@foreach (var u in Model.Users)
+{
+    var status = u.Active ? "Enabled" : "Disabled";
+    <tr data-role="@u.Role" data-status="@status"><td><strong>@u.Name</strong></td><td>@u.Role</td><td><partial name="_Badge" model="status" /></td><td class="row-buttons">
+    @if (u.Id == Model.UserId) { <span class="muted">This is you</span> }
+    else
+    {
+        <a class="btn small" href="/Operations/Form?operation=user-role&id=@u.Id">Role</a>
+        <a class="btn small" href="/Operations/Form?operation=user-password&id=@u.Id">Password</a>
+        <a class="btn small" href="/Operations/Form?operation=user-active&id=@u.Id&active=@(u.Active ? "false" : "true")">@(u.Active ? "Disable" : "Enable")</a>
+    }
+    </td></tr>
+}
+</tbody></table></div><p class="empty" hidden>Nothing to show here.</p></section>

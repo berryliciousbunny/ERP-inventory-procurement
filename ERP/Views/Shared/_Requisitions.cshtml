@@ -1,0 +1,32 @@
+@model (InventoryData Data, IEnumerable<Requisition> Rows, bool Manager)
+<section class="card" data-list>
+<div class="filters">
+    <partial name="_Filters" model='("status", "Status", (IEnumerable<string>)[Requisition.Pending, Requisition.Approved, Requisition.Rejected])' />
+    @if (Model.Manager) { <partial name="_Filters" model='("who", "Requested by", Model.Rows.Select(r => r.Requester))' /> }
+</div>
+<div class="scroll"><table>
+<thead><tr><th>Request</th><th>Item</th><th class="num">Quantity</th><th>Needed by</th>@if (Model.Manager) { <th>Requested by</th> }<th>Reason</th><th>Status</th>@if (Model.Manager) { <th>Next step</th> }</tr></thead>
+<tbody>
+@foreach (var r in Model.Rows)
+{
+    <tr data-status="@r.Status" data-who="@r.Requester"><td>REQ-@r.Id</td><td><strong>@Model.Data.ItemName(r.ItemId)</strong><small>@Model.Data.ItemCode(r.ItemId)</small></td><td class="num">@Forms.Number(r.Quantity)</td><td>@r.NeededDate.ToString("d MMM yyyy")</td>
+    @if (Model.Manager) { <td>@r.Requester</td> }
+    <td class="wrap">@r.Reason</td><td><partial name="_Badge" model="r.Status" />@if (r.DecisionReason is not null) { <small>@r.DecisionReason</small> }</td>
+    @if (Model.Manager)
+    {
+        <td class="row-buttons">
+        @if (r.Status == Requisition.Pending)
+        {
+            <a class="btn small primary" href="/Operations/Form?operation=decide&id=@r.Id&decision=approve">Approve</a>
+            <a class="btn small" href="/Operations/Form?operation=decide&id=@r.Id&decision=reject">Reject</a>
+        }
+        else if (r.Status == Requisition.Approved && Model.Data.Unallocated(r) > 0)
+        {
+            <a class="btn small primary" href="/Operations/Form?operation=order&id=@r.Id&qty=@Forms.Number(Model.Data.Unallocated(r))">Order</a>
+        }
+        </td>
+    }
+    </tr>
+}
+</tbody></table></div>
+<p class="empty" hidden>Nothing to show here.</p></section>

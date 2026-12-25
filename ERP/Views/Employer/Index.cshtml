@@ -1,0 +1,16 @@
+@model Panel
+@{
+    ViewData["Title"] = "Hello, " + Model.UserName; ViewData["About"] = "Employer panel: requests, orders and stock.";
+    var d = Model.Data;
+    var pending = d.Requisitions.Where(r => r.Status == Requisition.Pending).OrderBy(r => r.NeededDate).ToList();
+}
+<partial name="_Stats" model='new (string, int, string)[] { ("/Employer/Requests", pending.Count, "requests to answer"), ("/Employer/Requests", d.Requisitions.Count(r => r.Status == Requisition.Approved && d.Unallocated(r) > 0), "approved, ready to order"), ("/Employer/Orders", d.Orders.Count(o => o.Received < o.Quantity), "orders on their way"), ("/Employer/Stock", d.Stock().Count(d.IsLow), "low stock levels") }' />
+<section class="card"><div class="card-head"><h2>Waiting for your answer</h2><a class="btn small" href="/Employer/Requests">See all requests</a></div>
+@if (pending.Count == 0) { <p class="empty">You're all caught up.</p> }
+<ul class="todo">
+@foreach (var r in pending.Take(5))
+{
+    <li><div><strong>@Forms.Number(r.Quantity) × @d.ItemName(r.ItemId)</strong><small>@r.Requester, needed by @r.NeededDate.ToString("d MMM"). @r.Reason</small></div>
+    <a class="btn small primary" href="/Operations/Form?operation=decide&id=@r.Id">Answer</a></li>
+}
+</ul></section>

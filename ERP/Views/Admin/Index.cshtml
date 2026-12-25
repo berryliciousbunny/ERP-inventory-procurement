@@ -1,0 +1,10 @@
+@model Panel
+@{ ViewData["Title"] = "Hello, " + Model.UserName; ViewData["About"] = "Admin panel: accounts, records and activity."; var d = Model.Data; }
+<partial name="_Stats" model='new (string, int, string)[] { ("/Admin/Accounts", Model.Users.Count(u => u.Active), "enabled accounts"), ("/Admin/Items", d.Items.Count(i => i.Active), "active items"), ("/Admin/Warehouses", d.Warehouses.Count, "warehouses"), ("/Admin/Suppliers", d.Suppliers.Count(s => s.Active), "active suppliers") }' />
+@if (d.Items.Count == 0 && d.Warehouses.Count == 0 && d.Suppliers.Count == 0)
+{
+    <section class="card"><h2>Your workspace is empty</h2><p>Add your own items, warehouses and suppliers, or start with a few examples.</p>
+    <form method="post" action="/Operations/Execute" asp-antiforgery="true"><input type="hidden" name="operation" value="seed" /><button class="btn primary">Load sample data</button></form></section>
+}
+<section class="card" data-list><div class="card-head"><h2>Latest activity</h2><a class="btn small" href="/Admin/Activity">See all activity</a></div>
+<partial name="_Events" model="d.Events.Take(6)" /></section>

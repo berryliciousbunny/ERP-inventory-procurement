@@ -1,0 +1,6 @@
+@model Panel
+@{ ViewData["Title"] = "Warehouses"; ViewData["About"] = "Where stock is kept."; }
+@section Buttons { <a class="btn primary" href="/Operations/Form?operation=warehouse">Add a warehouse</a> }
+<section class="card" data-list><div class="scroll"><table><thead><tr><th>Name</th><th>Code</th></tr></thead><tbody>
+@foreach (var w in Model.Data.Warehouses) { <tr><td><strong>@w.Name</strong></td><td>@w.Code</td></tr> }
+</tbody></table></div><p class="empty" hidden>Nothing to show here.</p></section>

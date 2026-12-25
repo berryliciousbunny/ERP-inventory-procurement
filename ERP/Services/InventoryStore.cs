@@ -1,123 +1,202 @@
-using System.Text.Json;
+using System.Globalization;
+using InventoryProcurement.Data;
 using InventoryProcurement.Models;
+using Microsoft.EntityFrameworkCore;
 namespace InventoryProcurement.Services;
-public sealed class DataFileException(string message, Exception? inner=null) : Exception(message,inner);
-public sealed class InventoryStore(string path)
+
+public sealed class InventoryStore(ErpDb db)
 {
-    private readonly object gate = new();
-    private readonly JsonSerializerOptions json = new() { WriteIndented = true };
-    private InventoryData Load()
+    private const int HistoryRows = 200;
+
+    public async Task<InventoryData> Snapshot() => new()
     {
-        if(!File.Exists(path)) return new();
-        InventoryData? d;
-        try { d=JsonSerializer.Deserialize<InventoryData>(File.ReadAllText(path),json); }
-        catch(JsonException e) { throw new DataFileException("The data file is damaged and cannot be read.",e); }
-        catch(Exception e) when(e is IOException or UnauthorizedAccessException) { throw new DataFileException("The data file cannot be opened. Another program may be using it.",e); }
-        if(d is null || new System.Collections.IEnumerable?[] { d.Items,d.Warehouses,d.Suppliers,d.Requisitions,d.Orders,d.Movements,d.Events }.Any(rows=>rows is null || rows.Cast<object?>().Contains(null)))
-            throw new DataFileException("The data file is damaged and cannot be read.");
-        return d;
-    }
-    public InventoryData Snapshot() { lock(gate) return Load(); }
-    private void Change(Action<InventoryData> action)
+        Items = await db.Items.AsNoTracking().OrderBy(x => x.Code).ToListAsync(),
+        Warehouses = await db.Warehouses.AsNoTracking().OrderBy(x => x.Code).ToListAsync(),
+        Suppliers = await db.Suppliers.AsNoTracking().OrderBy(x => x.Name).ToListAsync(),
+        Requisitions = await db.Requisitions.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync(),
+        Orders = await db.Orders.AsNoTracking().OrderByDescending(x => x.Id).ToListAsync(),
+        Movements = await db.Movements.AsNoTracking().OrderByDescending(x => x.Id).Take(HistoryRows).ToListAsync(),
+        Events = await db.Events.AsNoTracking().OrderByDescending(x => x.Id).Take(HistoryRows).ToListAsync(),
+        Balances = await db.Movements.GroupBy(m => new { m.ItemId, m.WarehouseId })
+            .Select(g => new { g.Key.ItemId, g.Key.WarehouseId, Quantity = g.Sum(m => m.Quantity) })
+            .ToDictionaryAsync(x => (x.ItemId, x.WarehouseId), x => x.Quantity)
+    };
+
+    public async Task<bool> IsEmpty() =>
+        !(await db.Items.AnyAsync() || await db.Warehouses.AnyAsync() || await db.Suppliers.AnyAsync());
+
+    /// <summary>
+    /// Runs one change in a transaction. The lock makes changes run one at a time across all
+    /// application instances, so a balance cannot change between checking it and posting to it.
+    /// </summary>
+    private async Task Change(Func<Task> action)
     {
-        lock(gate)
+        await using var tx = await db.Database.BeginTransactionAsync();
+        try
         {
-            var d=Load(); action(d);
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            File.WriteAllText(path+".tmp",JsonSerializer.Serialize(d,json));
-            File.Move(path+".tmp",path,true);
+            await db.Database.ExecuteSqlRawAsync("""
+                DECLARE @result int;
+                EXEC @result = sp_getapplock @Resource = 'inventory', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 15000;
+                IF @result < 0 RAISERROR('Another change is taking too long.', 16, 1);
+                """);
+            await action();
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            db.ChangeTracker.Clear();
+            throw;
         }
     }
-    private static int Next<T>(IEnumerable<T> rows, Func<T,int> id) => rows.Select(id).DefaultIfEmpty(0).Max()+1;
-    private static string Required(string? s,string label)
+
+    private static string Required(string? s, string label)
     {
-        if(string.IsNullOrWhiteSpace(s) || s.Length>250) throw new ArgumentException(label+" is required and must be at most 250 characters.");
+        if (string.IsNullOrWhiteSpace(s) || s.Length > 250) throw new ArgumentException(label + " is required and must be at most 250 characters.");
         return s.Trim();
     }
+
     private static decimal Positive(decimal q)
     {
-        if(q<=0 || q>1000000000 || decimal.Round(q,4)!=q) throw new ArgumentException("Enter a positive value up to 1 billion with at most 4 decimal places.");
+        if (q <= 0 || q > 1000000000 || decimal.Round(q, 4) != q) throw new ArgumentException("Enter a positive value up to 1 billion with at most 4 decimal places.");
         return q;
     }
-    private static void ItemFor(InventoryData d,int id) { if(!d.Items.Any(x=>x.Id==id && x.Active)) throw new ArgumentException("Active item not found."); }
-    private static void WarehouseFor(InventoryData d,int id) { if(!d.Warehouses.Any(x=>x.Id==id)) throw new ArgumentException("Warehouse not found."); }
-    private static void Log(InventoryData d,string action,string reference,string actor) => d.Events.Add(new(Next(d.Events,x=>x.Id),action,reference,Required(actor,"Actor"),DateTime.UtcNow));
-    private static void Move(InventoryData d,int item,int wh,decimal q,string type,string reference,string actor) => d.Movements.Add(new(Next(d.Movements,x=>x.Id),item,wh,q,type,reference,Required(actor,"Actor"),DateTime.UtcNow));
-    public void AddItem(string code,string name,string unit,decimal reorder) => Change(d=>{
-        code=Required(code,"Code").ToUpperInvariant();
-        if(d.Items.Any(x=>x.Code==code)) throw new ArgumentException("Duplicate item code.");
-        if(reorder<0 || reorder>1000000000) throw new ArgumentException("Invalid reorder point.");
-        d.Items.Add(new(Next(d.Items,x=>x.Id),code,Required(name,"Name"),Required(unit,"Unit"),reorder,true));
+
+    private async Task ItemFor(int id) { if (!await db.Items.AnyAsync(x => x.Id == id && x.Active)) throw new ArgumentException("Active item not found."); }
+    private async Task WarehouseFor(int id) { if (!await db.Warehouses.AnyAsync(x => x.Id == id)) throw new ArgumentException("Warehouse not found."); }
+    private Task<decimal> Balance(int item, int wh) => db.Movements.Where(m => m.ItemId == item && m.WarehouseId == wh).SumAsync(m => m.Quantity);
+    private Task<decimal> Ordered(int req) => db.Orders.Where(o => o.RequisitionId == req).SumAsync(o => o.Quantity);
+
+    private void Log(string action, string reference, Actor actor) =>
+        db.Events.Add(new Event { Action = action, Reference = reference, Actor = actor.Name, Time = DateTime.UtcNow });
+    private void Move(int item, int wh, decimal q, string type, string reference, Actor actor) =>
+        db.Movements.Add(new Movement { ItemId = item, WarehouseId = wh, Quantity = q, Type = type, Reference = reference, Actor = actor.Name, Time = DateTime.UtcNow });
+
+    public Task AddItem(string code, string name, string unit, decimal reorder, Actor actor) => Change(async () =>
+    {
+        code = Required(code, "Code").ToUpperInvariant();
+        if (await db.Items.AnyAsync(x => x.Code == code)) throw new ArgumentException("Duplicate item code.");
+        if (reorder != 0) Positive(reorder);
+        db.Items.Add(new Item { Code = code, Name = Required(name, "Name"), Unit = Required(unit, "Unit"), ReorderPoint = reorder });
+        Log("Item added", code, actor);
     });
-    public void SetItemActive(int id,bool active) => Change(d=>{
-        int i=d.Items.FindIndex(x=>x.Id==id); if(i<0) throw new ArgumentException("Item not found.");
-        d.Items[i]=d.Items[i] with { Active=active };
+
+    public Task SetItemActive(int id, bool active, Actor actor) => Change(async () =>
+    {
+        var item = await db.Items.FindAsync(id) ?? throw new ArgumentException("Item not found.");
+        item.Active = active;
+        Log(active ? "Item activated" : "Item deactivated", item.Code, actor);
     });
-    public void AddWarehouse(string code,string name) => Change(d=>{
-        code=Required(code,"Code").ToUpperInvariant();
-        if(d.Warehouses.Any(x=>x.Code==code)) throw new ArgumentException("Duplicate warehouse code.");
-        d.Warehouses.Add(new(Next(d.Warehouses,x=>x.Id),code,Required(name,"Name")));
+
+    public Task AddWarehouse(string code, string name, Actor actor) => Change(async () =>
+    {
+        code = Required(code, "Code").ToUpperInvariant();
+        if (await db.Warehouses.AnyAsync(x => x.Code == code)) throw new ArgumentException("Duplicate warehouse code.");
+        db.Warehouses.Add(new Warehouse { Code = code, Name = Required(name, "Name") });
+        Log("Warehouse added", code, actor);
     });
-    public void AddSupplier(string name,string contact) => Change(d=>d.Suppliers.Add(new(Next(d.Suppliers,x=>x.Id),Required(name,"Name"),Required(contact,"Contact"),true)));
-    public void SetSupplierActive(int id,bool active) => Change(d=>{
-        int i=d.Suppliers.FindIndex(x=>x.Id==id); if(i<0) throw new ArgumentException("Supplier not found.");
-        d.Suppliers[i]=d.Suppliers[i] with { Active=active };
+
+    public Task AddSupplier(string name, string contact, Actor actor) => Change(() =>
+    {
+        name = Required(name, "Name");
+        db.Suppliers.Add(new Supplier { Name = name, Contact = Required(contact, "Contact") });
+        Log("Supplier added", name, actor);
+        return Task.CompletedTask;
     });
-    public void Request(int item,decimal qty,string date,string reason,string actor) => Change(d=>{
-        ItemFor(d,item); Positive(qty);
-        if(!DateOnly.TryParseExact(date,"yyyy-MM-dd",out var needed) || needed<DateOnly.FromDateTime(DateTime.Today)) throw new ArgumentException("Needed date must be today or later.");
-        int id=Next(d.Requisitions,x=>x.Id);
-        d.Requisitions.Add(new(id,item,qty,date,Required(reason,"Reason"),"Pending",null)); Log(d,"Submitted","REQ-"+id,actor);
+
+    public Task SetSupplierActive(int id, bool active, Actor actor) => Change(async () =>
+    {
+        var supplier = await db.Suppliers.FindAsync(id) ?? throw new ArgumentException("Supplier not found.");
+        supplier.Active = active;
+        Log(active ? "Supplier activated" : "Supplier deactivated", supplier.Name, actor);
     });
-    public void Decide(int id,bool approve,string reason,string actor) => Change(d=>{
-        int i=d.Requisitions.FindIndex(x=>x.Id==id);
-        if(i<0 || d.Requisitions[i].Status!="Pending") throw new ArgumentException("Pending request not found.");
-        if(!approve) reason=Required(reason,"Rejection reason");
-        d.Requisitions[i]=d.Requisitions[i] with { Status=approve?"Approved":"Rejected", DecisionReason=reason };
-        Log(d,approve?"Approved":"Rejected","REQ-"+id,actor);
+
+    public Task Request(int item, decimal qty, string date, string reason, Actor actor) => Change(async () =>
+    {
+        await ItemFor(item); Positive(qty);
+        if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var needed) || needed < DateOnly.FromDateTime(DateTime.Today))
+            throw new ArgumentException("Needed date must be today or later.");
+        var r = new Requisition { ItemId = item, Quantity = qty, NeededDate = needed, Reason = Required(reason, "Reason"), RequesterId = actor.Id, Requester = actor.Name };
+        db.Requisitions.Add(r);
+        await db.SaveChangesAsync();
+        Log("Submitted", "REQ-" + r.Id, actor);
     });
-    public void CreateOrder(int req,int supplier,decimal qty,decimal price,string currency,string actor) => Change(d=>{
-        var r=d.Requisitions.SingleOrDefault(x=>x.Id==req && x.Status=="Approved") ?? throw new ArgumentException("Approved request not found.");
-        ItemFor(d,r.ItemId);
-        if(!d.Suppliers.Any(x=>x.Id==supplier && x.Active)) throw new ArgumentException("Active supplier not found.");
+
+    public Task Decide(int id, bool approve, string? reason, Actor actor) => Change(async () =>
+    {
+        var r = await db.Requisitions.SingleOrDefaultAsync(x => x.Id == id && x.Status == Requisition.Pending) ?? throw new ArgumentException("Pending request not found.");
+        // Matters when an account's role changes after it submitted a request.
+        if (r.RequesterId == actor.Id) throw new ArgumentException("You cannot decide your own request.");
+        r.DecisionReason = approve && string.IsNullOrWhiteSpace(reason) ? null : Required(reason, approve ? "Reason" : "Rejection reason");
+        r.Status = approve ? Requisition.Approved : Requisition.Rejected;
+        Log(r.Status, "REQ-" + id, actor);
+    });
+
+    public Task CreateOrder(int req, int supplier, decimal qty, decimal price, string currency, Actor actor) => Change(async () =>
+    {
+        var r = await db.Requisitions.SingleOrDefaultAsync(x => x.Id == req && x.Status == Requisition.Approved) ?? throw new ArgumentException("Approved request not found.");
+        await ItemFor(r.ItemId);
+        if (!await db.Suppliers.AnyAsync(x => x.Id == supplier && x.Active)) throw new ArgumentException("Active supplier not found.");
         Positive(qty); Positive(price);
-        if(qty>d.Unallocated(r)) throw new ArgumentException("Quantity exceeds unallocated approval.");
-        currency=Required(currency,"Currency").ToUpperInvariant();
-        if(currency.Length!=3 || !currency.All(c=>c>='A' && c<='Z')) throw new ArgumentException("Use a three-letter currency code.");
-        int id=Next(d.Orders,x=>x.Id);
-        d.Orders.Add(new(id,req,supplier,qty,price,currency,0)); Log(d,"Created","PO-"+id,actor);
+        if (qty > r.Quantity - await Ordered(req)) throw new ArgumentException("Quantity exceeds unallocated approval.");
+        currency = Required(currency, "Currency").ToUpperInvariant();
+        if (currency.Length != 3 || !currency.All(c => c >= 'A' && c <= 'Z')) throw new ArgumentException("Use a three-letter currency code.");
+        var o = new Order { RequisitionId = req, SupplierId = supplier, Quantity = qty, UnitPrice = price, Currency = currency };
+        db.Orders.Add(o);
+        await db.SaveChangesAsync();
+        Log("Created", "PO-" + o.Id, actor);
     });
-    public void Receive(int order,int wh,decimal qty,string actor) => Change(d=>{
-        int i=d.Orders.FindIndex(x=>x.Id==order); if(i<0) throw new ArgumentException("Order not found.");
-        var o=d.Orders[i]; var r=d.Requisitions.Single(x=>x.Id==o.RequisitionId);
+
+    public Task Receive(int order, int wh, decimal qty, Actor actor) => Change(async () =>
+    {
+        var o = await db.Orders.FindAsync(order) ?? throw new ArgumentException("Order not found.");
+        var item = await db.Requisitions.Where(x => x.Id == o.RequisitionId).Select(x => x.ItemId).SingleAsync();
         // Goods already on order can still arrive after the item is deactivated.
-        WarehouseFor(d,wh); Positive(qty);
-        if(qty>o.Quantity-o.Received) throw new ArgumentException("Receipt exceeds outstanding quantity.");
-        d.Orders[i]=o with { Received=o.Received+qty };
-        Move(d,r.ItemId,wh,qty,"Receipt","PO-"+order,actor); Log(d,"Received","PO-"+order,actor);
+        await WarehouseFor(wh); Positive(qty);
+        if (qty > o.Quantity - o.Received) throw new ArgumentException("Receipt exceeds outstanding quantity.");
+        o.Received += qty;
+        Move(item, wh, qty, "Receipt", "PO-" + order, actor); Log("Received", "PO-" + order, actor);
     });
-    public void Issue(int item,int wh,decimal qty,string reference,string actor) => Change(d=>{
-        ItemFor(d,item); WarehouseFor(d,wh); Positive(qty);
-        if(d.Balance(item,wh)<qty) throw new ArgumentException("Insufficient stock.");
-        reference=Required(reference,"Reference"); Move(d,item,wh,-qty,"Issue",reference,actor); Log(d,"Issued",reference,actor);
+
+    public Task Issue(int item, int wh, decimal qty, string reference, Actor actor) => Change(async () =>
+    {
+        await ItemFor(item); await WarehouseFor(wh); Positive(qty);
+        if (await Balance(item, wh) < qty) throw new ArgumentException("Insufficient stock.");
+        reference = Required(reference, "Reference");
+        Move(item, wh, -qty, "Issue", reference, actor); Log("Issued", reference, actor);
     });
-    public void Transfer(int item,int from,int to,decimal qty,string reference,string actor) => Change(d=>{
-        ItemFor(d,item); WarehouseFor(d,from); WarehouseFor(d,to); Positive(qty);
-        if(from==to) throw new ArgumentException("Warehouses must differ.");
-        if(d.Balance(item,from)<qty) throw new ArgumentException("Insufficient source stock.");
-        reference=Required(reference,"Reference");
-        Move(d,item,from,-qty,"Transfer out",reference,actor); Move(d,item,to,qty,"Transfer in",reference,actor); Log(d,"Transferred",reference,actor);
+
+    public Task Transfer(int item, int from, int to, decimal qty, string reference, Actor actor) => Change(async () =>
+    {
+        await ItemFor(item); await WarehouseFor(from); await WarehouseFor(to); Positive(qty);
+        if (from == to) throw new ArgumentException("Warehouses must differ.");
+        if (await Balance(item, from) < qty) throw new ArgumentException("Insufficient source stock.");
+        reference = Required(reference, "Reference");
+        Move(item, from, -qty, "Transfer out", reference, actor); Move(item, to, qty, "Transfer in", reference, actor); Log("Transferred", reference, actor);
     });
-    public void Adjust(int item,int wh,decimal difference,string reason,string actor) => Change(d=>{
-        ItemFor(d,item); WarehouseFor(d,wh); Positive(Math.Abs(difference));
-        if(d.Balance(item,wh)+difference<0) throw new ArgumentException("Adjustment would make stock negative.");
-        reason=Required(reason,"Reason"); Move(d,item,wh,difference,"Adjustment",reason,actor); Log(d,"Adjusted",reason,actor);
+
+    public Task Adjust(int item, int wh, decimal difference, string reason, Actor actor) => Change(async () =>
+    {
+        await ItemFor(item); await WarehouseFor(wh); Positive(Math.Abs(difference));
+        if (await Balance(item, wh) + difference < 0) throw new ArgumentException("Adjustment would make stock negative.");
+        reason = Required(reason, "Reason");
+        Move(item, wh, difference, "Adjustment", reason, actor); Log("Adjusted", reason, actor);
     });
-    public void Seed() => Change(d=>{
-        if(d.Items.Count+d.Warehouses.Count+d.Suppliers.Count+d.Requisitions.Count+d.Orders.Count+d.Movements.Count>0) throw new ArgumentException("Sample data requires an empty store.");
-        d.Items.Add(new(1,"ITM-001","Office paper","box",10,true)); d.Items.Add(new(2,"ITM-002","Packing tape","roll",15,true));
-        d.Warehouses.Add(new(1,"MAIN","Main warehouse")); d.Warehouses.Add(new(2,"AUX","Annex"));
-        d.Suppliers.Add(new(1,"Example Supplies","orders@example.test",true));
-        Move(d,1,1,25,"Opening","DEMO","Demo"); Move(d,2,1,8,"Opening","DEMO","Demo"); Log(d,"Seeded","DEMO","Demo");
+
+    public Task RecordAccountChange(string action, string account, Actor actor) => Change(() =>
+    {
+        Log(action, account, actor);
+        return Task.CompletedTask;
+    });
+
+    public Task Seed(Actor actor) => Change(async () =>
+    {
+        if (!await IsEmpty()) throw new ArgumentException("Sample data requires an empty workspace.");
+        var paper = new Item { Code = "ITM-001", Name = "Office paper", Unit = "box", ReorderPoint = 10 };
+        var tape = new Item { Code = "ITM-002", Name = "Packing tape", Unit = "roll", ReorderPoint = 15 };
+        var main = new Warehouse { Code = "MAIN", Name = "Main warehouse" };
+        db.AddRange(paper, tape, main, new Warehouse { Code = "AUX", Name = "Annex" }, new Supplier { Name = "Example Supplies", Contact = "orders@example.test" });
+        await db.SaveChangesAsync();
+        Move(paper.Id, main.Id, 25, "Opening", "DEMO", actor); Move(tape.Id, main.Id, 8, "Opening", "DEMO", actor); Log("Seeded", "DEMO", actor);
     });
 }

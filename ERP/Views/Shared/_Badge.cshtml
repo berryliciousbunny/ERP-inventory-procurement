@@ -1,0 +1,2 @@
+@model string
+<span class="badge @(Model switch { "Approved" or "Active" or "Enabled" or "OK" or "Received" => "good", "Pending" or "Low" or "Partly received" => "warn", "Rejected" or "Disabled" => "bad", _ => "" })">@Model</span>

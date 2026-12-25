@@ -1,0 +1,5 @@
+@model (string Name, string Label, IEnumerable<string> Values)
+<label class="filter">@Model.Label
+    <select data-filter="@Model.Name"><option value="">All</option>
+    @foreach (var v in Model.Values.Distinct()) { <option>@v</option> }
+    </select></label>

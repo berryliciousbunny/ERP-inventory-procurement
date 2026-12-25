@@ -1,0 +1,7 @@
+@model IEnumerable<Event>
+<div class="scroll"><table>
+<thead><tr><th>Time (UTC)</th><th>What happened</th><th>Record</th><th>By</th></tr></thead>
+<tbody>
+@foreach (var e in Model) { <tr data-who="@e.Actor" data-action="@e.Action"><td>@e.Time.ToString("d MMM yyyy, HH:mm")</td><td>@e.Action</td><td class="wrap">@e.Reference</td><td>@e.Actor</td></tr> }
+</tbody></table></div>
+<p class="empty" hidden>Nothing to show here.</p>

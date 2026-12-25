@@ -1,0 +1,8 @@
+@model Panel
+@{ ViewData["Title"] = "Activity"; ViewData["About"] = "The latest 200 changes and who made them."; }
+<section class="card" data-list>
+<div class="filters">
+    <partial name="_Filters" model='("action", "What happened", Model.Data.Events.Select(e => e.Action))' />
+    <partial name="_Filters" model='("who", "By", Model.Data.Events.Select(e => e.Actor))' />
+</div>
+<partial name="_Events" model="Model.Data.Events" /></section>

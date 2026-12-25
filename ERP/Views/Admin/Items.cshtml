@@ -1,0 +1,12 @@
+@model Panel
+@{ ViewData["Title"] = "Items"; ViewData["About"] = "What you keep in stock."; }
+@section Buttons { <a class="btn primary" href="/Operations/Form?operation=item">Add an item</a> }
+<section class="card" data-list>
+<div class="filters"><partial name="_Filters" model='("status", "Status", (IEnumerable<string>)["Active", "Inactive"])' /></div>
+<div class="scroll"><table><thead><tr><th>Item</th><th>Counted in</th><th class="num">Reorder point</th><th>Status</th><th>Change</th></tr></thead><tbody>
+@foreach (var i in Model.Data.Items)
+{
+    var status = i.Active ? "Active" : "Inactive";
+    <tr data-status="@status"><td><strong>@i.Name</strong><small>@i.Code</small></td><td>@i.Unit</td><td class="num">@Forms.Number(i.ReorderPoint)</td><td><partial name="_Badge" model="status" /></td><td class="row-buttons"><a class="btn small" href="/Operations/Form?operation=item-active&id=@i.Id&active=@(i.Active ? "false" : "true")">@(i.Active ? "Deactivate" : "Activate")</a></td></tr>
+}
+</tbody></table></div><p class="empty" hidden>Nothing to show here.</p></section>

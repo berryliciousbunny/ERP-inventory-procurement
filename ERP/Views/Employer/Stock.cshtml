@@ -1,0 +1,4 @@
+@model Panel
+@{ ViewData["Title"] = "Stock"; ViewData["About"] = "What is in each warehouse."; }
+@section Buttons { <a class="btn primary" href="/Operations/Form?operation=adjust">Correct a stock count</a> }
+<partial name="_Stock" model="Model.Data" />

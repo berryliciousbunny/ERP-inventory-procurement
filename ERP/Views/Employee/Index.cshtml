@@ -1,0 +1,14 @@
+@model Panel
+@{
+    ViewData["Title"] = "Hello, " + Model.UserName; ViewData["About"] = "Employee panel: requests, deliveries and stock.";
+    var d = Model.Data;
+    var mine = d.Requisitions.Where(r => r.RequesterId == Model.UserId).ToList();
+}
+<partial name="_Stats" model='new (string, int, string)[] { ("/Employee/Requests", mine.Count(r => r.Status == Requisition.Pending), "requests waiting for an answer"), ("/Employee/Requests", mine.Count(r => r.Status == Requisition.Approved), "requests approved"), ("/Employee/Deliveries", d.Orders.Count(o => o.Received < o.Quantity), "deliveries on their way") }' />
+<h2>What do you need to do?</h2>
+<div class="tiles">@foreach (var f in Forms.Menu(Roles.Employee)) { <partial name="_ActionTile" model="f" /> }</div>
+<section class="card"><div class="card-head"><h2>My latest requests</h2><a class="btn small" href="/Employee/Requests">See all my requests</a></div>
+@if (mine.Count == 0) { <p class="empty">You haven't requested anything yet.</p> }
+<ul class="todo">
+@foreach (var r in mine.Take(5)) { <li><div><strong>@Forms.Number(r.Quantity) × @d.ItemName(r.ItemId)</strong><small>REQ-@r.Id, needed by @r.NeededDate.ToString("d MMM")</small></div><partial name="_Badge" model="r.Status" /></li> }
+</ul></section>
