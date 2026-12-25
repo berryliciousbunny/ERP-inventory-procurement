@@ -86,39 +86,50 @@ def use_case(d,c):
  for r in t.rows[:-1]:
   for cell in r.cells:
    for q in cell.paragraphs: q.paragraph_format.keep_with_next=True
-d=new('ERP requirements')
+d=new('ERP requirements','1.1')
 h(d,'Purpose and scope')
-p(d,'Build a web application for tracking stock and managing purchasing from request through receipt. The proposed first release gives inventory and procurement teams a shared record of quantities, approvals and supplier orders.')
-p(d,'This draft assumes a single organization with multiple warehouses. Business rules, targets and ownership require stakeholder confirmation. The supplied brief contains template prompts only.')
+p(d,'The web application tracks stock and manages purchasing from request through receipt. It gives everyone involved a shared record of quantities, approvals and supplier orders.')
+p(d,'This version describes the application as it works now and marks what is not built yet. It covers a single organization with multiple warehouses. Open business rules, targets and ownership still need stakeholder confirmation.')
 h(d,'Business objectives')
-bullets(d,['Make available stock visible by item and warehouse.','Track purchasing commitments and receipt status from requisition to purchase order.','Reduce manual reconciliation through a traceable inventory movement ledger.'])
+bullets(d,['Make available stock visible by item and warehouse.','Track purchasing from request to purchase order to receipt.','Reduce manual reconciliation through a traceable record of stock movements.','Give each person only the pages and actions their role needs.'])
 h(d,'Scope')
-p(d,'Included in the proposed release are item and supplier records, warehouses, stock balances, receipts, issues, transfers, adjustments, requisitions, approvals, purchase orders and operational reports.')
-p(d,'Excluded for the first release are general ledger posting, invoicing and payment, payroll, manufacturing planning, forecasting and external ERP integrations.')
-h(d,'Stakeholders')
-bullets(d,['Requester submits purchase needs.','Approver reviews requisitions and records decisions.','Buyer maintains suppliers and creates purchase orders.','Warehouse operator receives, issues and transfers stock.','Inventory manager reviews discrepancies and authorizes adjustments.','Administrator maintains application reference data and user role assignments.','Finance viewer reviews purchasing and inventory reports.'])
+p(d,'Included are logins and accounts, items, warehouses, suppliers, stock balances, requests, approvals, purchase orders, receipts, issues, moves between warehouses, stock corrections, movement history and an activity log.')
+p(d,'Not built yet are draft requests, orders with several items, approval thresholds, date filters, stock reservations, returns and reversals.')
+p(d,'Excluded are general ledger posting, invoicing and payment, payroll, manufacturing planning, forecasting and external ERP integrations.')
+h(d,'Roles')
+p(d,'Each account has exactly one role. The roles replace the seven business roles proposed in version 1.0.')
+grid(d,[1.1,3.4,2.0],[['Role','Can do','Replaces'],
+['Admin','Manages accounts, items, warehouses and suppliers. Reviews the activity log.','Administrator'],
+['Employer','The manager. Approves or rejects requests, creates purchase orders, corrects stock counts, maintains suppliers, and reviews stock and movement history.','Approver, buyer, inventory manager, finance viewer'],
+['Employee','Requests items and follows own requests. Receives deliveries, issues stock and moves it between warehouses.','Requester, warehouse operator']])
+p(d,'')
+p(d,'Suppliers are contacted outside the application and cannot log in.')
 h(d,'Functional requirements')
 for title,body in [
-('FR01 Item and warehouse records','Maintain unique item codes, descriptions, units of measure, active status and reorder points. Maintain warehouse codes and names. Prevent new transactions against inactive records.'),
-('FR02 Supplier records','Maintain supplier names, contacts and active status. Buyers may select active suppliers for new orders.'),
-('FR03 Stock ledger','Record each posted movement with item, warehouse, quantity, type, reference, actor and timestamp. Calculate on-hand stock from posted movements. Prevent negative available stock under the proposed policy.'),
-('FR04 Transfers and adjustments','Post paired transfer movements atomically. Require a reason and inventory manager approval for adjustments. Preserve original entries and use reversals for corrections.'),
-('FR05 Requisitions','Requesters create drafts with item, quantity, needed date and justification. Submission routes the request for approval. Approvers can approve or reject with a recorded decision.'),
-('FR06 Purchase orders','Buyers create orders from approved requisition lines, select a supplier and record quantities, unit prices and currency. Track ordered and received quantities.'),
-('FR07 Receiving','Record receipts against open purchase order lines. Support partial receipts and reject quantities above the remaining order quantity unless an approved exception policy is defined.'),
-('FR08 Reporting','Provide stock by warehouse, movement history, low-stock items, pending approvals and open purchase orders. Filter by relevant dates and identifiers.'),
-('FR09 Traceability','Record document status changes and the actor and time for each change. Link receipts to purchase order lines and resulting stock movements.')]:
+('FR01 Item and warehouse records','Admins add items with a unique code, name, unit and reorder point, and can deactivate or activate them. Admins add warehouses with a unique code and name. Inactive items cannot be requested, ordered, issued, moved or corrected, but goods already on order can still be received. Editing saved items and warehouses is not built.'),
+('FR02 Supplier records','Admins and Employers add suppliers with a name and contact, and can deactivate or activate them. Only active suppliers can be chosen for new orders. Editing saved suppliers is not built.'),
+('FR03 Stock ledger','Record each stock movement with item, warehouse, quantity, type, reference, actor and time. Calculate stock from these movements. Never let stock fall below zero. Employees issue stock with a reason.'),
+('FR04 Moves and corrections','Employees move stock between two different warehouses, and both movements are saved together or not at all. Employers correct a stock count with a reason. Original movements are kept. Reversals are not built.'),
+('FR05 Requests','Employees submit requests with one item, a quantity, a needed date of today or later, and a reason. Employees see their own requests and the answers. Employers approve or reject pending requests, and a rejection needs a reason. Nobody can decide their own request. Drafts are not built.'),
+('FR06 Purchase orders','Employers create orders from approved requests by choosing an active supplier, quantity, unit price and currency. A request can be split across several orders, but never beyond the approved quantity. Each order shows ordered and received quantities. Orders with several items are not built.'),
+('FR07 Receiving','Employees record deliveries against open orders into a chosen warehouse. Partial deliveries are supported. Quantities above what is still to come are refused.'),
+('FR08 Reporting','Employers see stock by warehouse, low stock, requests, orders and the latest 200 movements. Employees see stock and open deliveries. Lists can be filtered, for example by status, item or warehouse. Date filters are not built.'),
+('FR09 Traceability','Record each saved operation in an activity log with the actor and time. Admins see the latest 200 entries. Link orders to their request, and receipts to their order. A user changing their own password is not logged.'),
+('FR10 Login and access','Every page needs a login with a username and password. After login, each user sees the panel for their role. The server checks the role on every page and every change. Five wrong passwords lock the account for 15 minutes. Users can change their own password and log out.'),
+('FR11 Account management','Admins add accounts, change roles, enable or disable accounts and reset passwords. Changing a role, disabling an account or resetting its password ends its open sessions. Admins cannot change their own account this way, so a working Admin always remains.')]:
  sub(d,title); p(d,body)
 h(d,'Technical direction')
-p(d,'Use ASP.NET Core with C#, a web interface and a relational database. A proposed implementation uses Entity Framework Core and SQL Server. Confirm hosting, database choice and UI approach before implementation. Use database transactions and concurrency handling for stock posting and receipt updates.')
-p(d,'Separate domain rules from web endpoints and data access. Core entities include Item, Warehouse, Supplier, StockMovement, Requisition, RequisitionLine, ApprovalDecision, PurchaseOrder, PurchaseOrderLine and GoodsReceipt. Store quantities and prices as decimals with agreed precision.')
+p(d,'The application uses ASP.NET Core MVC with C# on .NET 10, Entity Framework Core and SQL Server. It runs with the database in Docker. ASP.NET Core Identity handles accounts and passwords. Changes to stock and purchasing records run one at a time inside a database transaction, so simultaneous changes cannot overdraw stock.')
+p(d,'Business rules are kept in services, separate from the pages and the database code. The main records are Item, Warehouse, Supplier, Requisition, Order, Movement, Event and the user account. The pages call a requisition a request. Quantities and prices are decimals with at most 4 decimal places.')
 h(d,'Quality requirements')
-bullets(d,['Validate required fields and quantities on the server.','Restrict actions to assigned business roles and record relevant business changes.','Test stock calculations, approval transitions, partial receipts and concurrent posting.','Provide clear validation messages and recoverable errors.','Agree measurable response time, availability, retention and backup targets before release.'])
+bullets(d,['Validate required fields and quantities on the server.','Restrict every page and action to the assigned role, and record business changes.','Test stock calculations, approvals, partial receipts, simultaneous changes, logins and role permissions automatically.','Show clear validation messages and keep what the user entered, except passwords.','Require passwords of at least 10 characters with upper case, lower case and a digit.','Agree measurable response time, availability, retention and backup targets before shared use.'])
 h(d,'Acceptance and milestones')
-p(d,'Demonstrate a requisition approved and converted to an order, a partial receipt updating stock, and a traceable movement report. Confirm reconciliation of opening stock plus movements to closing stock.')
-bullets(d,['Discovery and rule confirmation — date and owner to be assigned.','Core inventory and purchasing implementation — date and owner to be assigned.','User acceptance testing and handoff — date and owner to be assigned.'])
+p(d,'Demonstrate an Employee request that an Employer approves and orders, a partial receipt that updates stock, and the resulting movement history. Confirm that opening stock plus movements equals closing stock, and that each role can open only its own pages.')
+bullets(d,['Core inventory and purchasing — built.','SQL Server, logins and role panels — built.','Confirmation of open business rules — date and owner to be assigned.','User acceptance testing and handoff — date and owner to be assigned.'])
 h(d,'Risks and decisions')
-p(d,'Confirm approval thresholds, whether self-approval is allowed, unit conversions, costing method, currency policy and handling of returns. Confirm opening balances and the source of master data. Assign business owners and decision dates during discovery.')
+p(d,'Already settled in the application are that nobody can approve their own request, that stock cannot go below zero, and that low stock means strictly below the reorder point.')
+p(d,'Still to confirm are approval thresholds, a second approval for stock corrections, unit conversions, costing method, currency policy, stock reservations, returns, opening balances and the source of master data.')
+p(d,'Before shared or production use, the application needs HTTPS, a licensed SQL Server edition, a database account with fewer rights and backups.')
 save(d,'01-ERP-Requirements.docx')
 d=new('Inventory and procurement use cases','1.1')
 h(d,'Scope and conventions')
@@ -220,7 +231,7 @@ dict(id='UC10',title='Log in',actor='Admin, Employer or Employee',
  steps=['The system shows the login page.','The actor enters their username and password.','The actor selects Log in.','The system checks the password, and that the account is enabled and not locked.','The system starts a session and finds the actor\'s role.','The system shows the Home page of the Admin, Employer or Employee panel.'],
  exc=['The username or password is wrong, or the account is disabled or locked. The system shows one message for all of these, so it does not reveal which accounts exist. The actor checks the details and tries again.','The actor enters a wrong password five times. The system locks the account for 15 minutes. The actor waits, or asks an Admin to reset the password (UC16), which also removes the lock.','The actor has forgotten the password. The login page has no reset link. The actor asks an Admin to reset it (UC16).'],
  priority='High. Every other use case needs a login.',channel=WEB+'login page.',
- second='None.',channel2='Not applicable.',issues='HTTPS must be set up before shared use, because passwords are sent through this page.',ref='None yet'),
+ second='None.',channel2='Not applicable.',issues='HTTPS must be set up before shared use, because passwords are sent through this page.',ref='FR10'),
 dict(id='UC11',title='Log out',actor='Admin, Employer or Employee',
  goal='End the session so that nobody else can use the account on this device.',
  pre=['The actor is logged in.'],
@@ -228,7 +239,7 @@ dict(id='UC11',title='Log out',actor='Admin, Employer or Employee',
  steps=['The system ends the session in this browser.','The system shows the login page with "You have been logged out."','The actor closes the browser or lets another person log in.'],
  exc=['The session had already ended. The system shows the login page or an out-of-date page message. The actor needs to do nothing more.'],
  priority='Medium. It matters most on shared computers.',channel=WEB+'user menu at the top of every page.',
- second='None.',channel2='Not applicable.',issues='None.',ref='None yet'),
+ second='None.',channel2='Not applicable.',issues='None.',ref='FR10'),
 dict(id='UC12',title='Change own password',actor='Admin, Employer or Employee',
  goal='Replace the actor\'s own password with a new one.',
  pre=['The actor is logged in.','The actor knows their current password.'],
@@ -236,7 +247,7 @@ dict(id='UC12',title='Change own password',actor='Admin, Employer or Employee',
  steps=['The system shows the Change password form and the password rules.','The actor enters the current password.','The actor enters the new password twice.','The actor selects Change password.','The system checks the current password, the rules and that both new passwords match.','The system saves the new password and ends the actor\'s sessions on other devices.','The system shows the actor\'s Home page with "Password changed."'],
  exc=['The new passwords differ. The system shows "The new passwords do not match." The actor enters them again.','The current password is wrong. The system refuses the change. The actor enters it again, or asks an Admin for a reset (UC16).',PASSWORD],
  priority='Medium. New users should replace the password they were given.',channel=WEB+'Change password page.',
- second='None.',channel2='Not applicable.',issues='The system does not make new users change their first password, and it does not record this change in the activity log.',ref='None yet'),
+ second='None.',channel2='Not applicable.',issues='The system does not make new users change their first password, and it does not record this change in the activity log.',ref='FR10'),
 dict(id='UC13',title='Add an account',actor='Admin',
  goal='Give a new person a login with the right role.',
  pre=['The Admin is logged in.','The username is not in use.'],
@@ -244,7 +255,7 @@ dict(id='UC13',title='Add an account',actor='Admin',
  steps=['The system shows the Add an account form and the password rules.','The Admin enters a username.','The Admin chooses the role: Admin, Employer or Employee.','The Admin enters a first password.','The Admin selects Save.','The system checks the values, then creates an enabled account with that role.','The system records the new account and its role in the activity log.','The system shows the Accounts page with the new account.','The Admin gives the username and password to the new user.'],
  exc=['The username is already taken or contains characters that are not allowed, such as spaces. The system says so. The Admin enters another username.',PASSWORD],
  priority='High. Nobody can use the system without an account.',channel=WEB+'Accounts page and Add an account form.',
- second='New user, who receives the login.',channel2='The Admin passes on the login outside the system, in person or by another private way.',issues='The system does not send invitations. An account can have only one role.',ref='None yet'),
+ second='New user, who receives the login.',channel2='The Admin passes on the login outside the system, in person or by another private way.',issues='The system does not send invitations. An account can have only one role.',ref='FR11'),
 dict(id='UC14',title='Change an account\'s role',actor='Admin',
  goal='Give someone the panel and permissions of a different role.',
  pre=['The Admin is logged in.','The account belongs to someone else.'],
@@ -252,7 +263,7 @@ dict(id='UC14',title='Change an account\'s role',actor='Admin',
  steps=['The system shows the Change a role form with the account already chosen.','The Admin chooses the new role.','The Admin selects Save.','The system replaces the old role and ends the user\'s open sessions.','The system records the change in the activity log.','The system shows the Accounts page with the new role.','The user logs in again and sees the panel for the new role.'],
  exc=[SELF,'The user was in the middle of a task. Their unsaved work is lost when the session ends. The Admin warns them first, and the user starts the task again if the new role allows it.'],
  priority='Medium. Roles change less often than accounts are added.',channel=WEB+'Accounts page and Change a role form.',
- second='Account owner, whose access changes.',channel2='Web browser, at the next login. The Admin tells them about the change outside the system.',issues='An Employee who becomes an Employer cannot decide requests they submitted earlier.',ref='None yet'),
+ second='Account owner, whose access changes.',channel2='Web browser, at the next login. The Admin tells them about the change outside the system.',issues='An Employee who becomes an Employer cannot decide requests they submitted earlier.',ref='FR11'),
 dict(id='UC15',title='Enable or disable an account',actor='Admin',
  goal='Stop someone from logging in, or let them log in again, while keeping their records.',
  pre=['The Admin is logged in.','The account belongs to someone else.'],
@@ -260,7 +271,7 @@ dict(id='UC15',title='Enable or disable an account',actor='Admin',
  steps=['The system shows the form with the account and the new status already chosen.','The Admin checks both.','The Admin selects Save.','The system saves the status and ends any open sessions of that account.','The system records the change in the activity log.','The system shows the Accounts page with the new status.'],
  exc=[SELF,'The wrong account was changed. The Admin repeats the steps with the opposite status. The user then logs in again.'],
  priority='High. Access must end when someone leaves.',channel=WEB+'Accounts page and account status form.',
- second='Account owner, whose access changes.',channel2='Web browser. A disabled user sees the general login error, so the Admin tells them outside the system.',issues='Accounts cannot be deleted. Retention rules are not decided.',ref='None yet'),
+ second='Account owner, whose access changes.',channel2='Web browser. A disabled user sees the general login error, so the Admin tells them outside the system.',issues='Accounts cannot be deleted. Retention rules are not decided.',ref='FR11'),
 dict(id='UC16',title='Reset a password',actor='Admin',
  goal='Help someone who has forgotten their password or is locked out.',
  pre=['The Admin is logged in.','The account belongs to someone else.','The Admin has confirmed who is asking.'],
@@ -268,7 +279,7 @@ dict(id='UC16',title='Reset a password',actor='Admin',
  steps=['The system shows the Reset a password form with the account already chosen.','The Admin enters a new password.','The Admin selects Save.','The system saves the password, removes any lock and ends the user\'s open sessions.','The system records the reset in the activity log, without the password.','The system shows the Accounts page with a confirmation.','The Admin gives the new password to the user, who logs in and changes it (UC12).'],
  exc=[PASSWORD,SELF+' To change their own password, the Admin uses Change password (UC12).','The user still cannot log in because the account is disabled. The Admin enables it (UC15).'],
  priority='High. It is the only way back in after a forgotten password.',channel=WEB+'Accounts page and Reset a password form.',
- second='Account owner, who asked for help.',channel2='In person, by phone or by another private way outside the system.',issues='Users cannot reset a forgotten password themselves.',ref='None yet'),
+ second='Account owner, who asked for help.',channel2='In person, by phone or by another private way outside the system.',issues='Users cannot reset a forgotten password themselves.',ref='FR11'),
 dict(id='UC17',title='Change an item\'s status',actor='Admin',
  goal='Stop an item from being used, or bring it back, while keeping its history.',
  pre=['The Admin is logged in.','The item exists.'],
@@ -320,34 +331,43 @@ dict(id='UC22',title='Review the activity log',actor='Admin',
 h(d,'Use case overview')
 grid(d,[2.7,2.2,1.6],[['Use case','Primary actor','Requirement']]+[[c['id']+' '+c['title'],c['actor'],c['ref']] for c in cases])
 p(d,'')
-p(d,'Requirement numbers refer to the ERP requirements document. "None yet" marks functions, such as logins, that were added to the application after that document was written.')
+p(d,'Requirement numbers refer to the ERP requirements document.')
 for c in cases:
  use_case(d,c)
 save(d,'02-Use-Cases.docx')
-d=new('Inventory and procurement user stories')
+d=new('Inventory and procurement user stories','1.1')
 h(d,'Backlog guidance')
-p(d,'The following stories are proposed for refinement. Priority indicates suggested release order. Acceptance criteria describe observable behavior; approval thresholds and costing rules remain open.')
+p(d,'These stories use the three roles in the application: Admin, Employer (the manager) and Employee. US01 to US12 keep their numbers from version 1.0. US01 to US18 are built, and their acceptance criteria describe how the application behaves now. Ideas that are not built yet are listed at the end.')
+p(d,'Priority shows the relative importance of each story. Approval thresholds and costing rules remain open.')
 stories=[
-('US01','Item records','High','administrator','maintain item records','transactions use consistent item codes',['A new item with a unique code and required fields can be saved.','A duplicate code is rejected with a clear message.','Inactive items cannot be used in new transactions.'],'FR01'),
-('US02','Supplier records','High','buyer','maintain supplier contacts','I can select a supplier for an order',['A supplier can be saved with a name and active status.','Inactive suppliers are excluded from new order selection.'],'FR02'),
-('US03','Stock visibility','High','warehouse operator','view stock by warehouse','I can confirm availability before issuing goods',['The view shows item and warehouse quantities.','An issue cannot exceed available stock under the proposed policy.'],'FR03'),
-('US04','Purchase request','High','requester','submit a requisition','my purchasing need can be reviewed',['A draft can be edited before submission.','Submission requires at least one valid line and a justification.','A submitted request shows Pending approval.'],'FR05'),
-('US05','Approval decision','High','approver','approve or reject a request','buyers can act on reviewed needs',['Only a pending assigned request can be decided.','A rejection requires a reason.','The decision records actor and time.'],'FR05, FR09'),
-('US06','Purchase order','High','buyer','create an order from approved lines','ordered quantities remain traceable',['An active supplier and valid unit prices are required.','Allocated quantity cannot exceed the approved remainder.','The order links back to its source lines.'],'FR06'),
-('US07','Partial receipt','High','warehouse operator','receive part of an order','stock reflects deliveries as they arrive',['A valid partial receipt increases stock once.','The order shows received and outstanding quantities.','An excess receipt is rejected without changing stock.'],'FR07'),
-('US08','Warehouse transfer','High','warehouse operator','transfer stock between warehouses','balances reflect physical movement',['Source and destination must differ.','Both movements post together or neither posts.','Insufficient source stock prevents posting.'],'FR04'),
-('US09','Stock adjustment','High','inventory manager','post an approved adjustment','recorded stock can be reconciled',['A reason is required.','The resulting balance must follow the agreed stock policy.','The movement retains the approving actor and reference.'],'FR04, FR09'),
-('US10','Reorder report','Medium','buyer','see low-stock items','I can identify replenishment needs',['Items below the configured reorder point appear for the selected warehouse.','The report shows item, warehouse, quantity and reorder point.'],'FR08'),
-('US11','Movement history','Medium','finance viewer','review stock movements','I can reconcile changes in inventory',['Filters include item, warehouse and date range.','Each result shows quantity, movement type and reference.'],'FR08, FR09'),
-('US12','Open orders','Medium','buyer','review outstanding orders','I can follow up on deliveries',['The report shows ordered, received and remaining quantities.','Fully received orders are excluded from the open-order view.'],'FR08')]
+('US01','Item records','High','Admin','add items and control their status','everyone uses the same item codes',['An item with a unique code, name, unit and reorder point can be saved.','A duplicate code is refused with a clear message.','Inactive items cannot be chosen for new requests, issues, moves or corrections.'],'FR01'),
+('US02','Supplier records','High','Employer','add suppliers and control their status','I can choose a supplier for an order',['A supplier can be saved with a name and contact.','Inactive suppliers cannot be chosen for new orders.','An Admin can do the same.'],'FR02'),
+('US03','Stock visibility','High','Employee','view and issue stock by warehouse','I can check what is available before I hand it out',['The Stock page shows the quantity of each item in each warehouse.','An issue needs a reason and lowers the stock.','An issue above the available stock is refused.'],'FR03'),
+('US04','Purchase request','High','Employee','submit a request for an item','my manager can review what I need',['A request needs an active item, a quantity above zero, a needed date and a reason.','A needed date in the past is refused.','A submitted request shows Pending.'],'FR05'),
+('US05','Approval decision','High','Employer','approve or reject a request','only needed items are bought',['Only a pending request can be decided.','A rejection needs a reason.','Nobody can decide their own request.','The activity log records who decided and when.'],'FR05, FR09'),
+('US06','Purchase order','High','Employer','create an order from an approved request','every purchase can be traced to its request',['An active supplier, a unit price above zero and a currency are required.','The ordered quantity cannot exceed what is left of the approved quantity.','The Orders page shows which request each order is for.'],'FR06'),
+('US07','Partial receipt','High','Employee','receive all or part of an order','stock is correct as deliveries arrive',['A partial receipt increases stock once in the chosen warehouse.','The order shows received and outstanding quantities.','A receipt above the outstanding quantity is refused and stock does not change.'],'FR07'),
+('US08','Move between warehouses','High','Employee','move stock between warehouses','the records match where the goods are',['The two warehouses must differ.','Both movements are saved together or not at all.','A move above the available stock is refused.'],'FR04'),
+('US09','Stock correction','High','Employer','correct a stock count','the recorded stock matches the shelf',['A reason is required.','A correction that takes stock below zero is refused.','The movement keeps the reason, the Employer and the time.'],'FR04, FR09'),
+('US10','Low stock','Medium','Employer','see which items are low','I know what to buy next',['The Home page counts the low stock levels.','The Stock page can be filtered to show only low stock.','Low means strictly below the reorder point in that warehouse.'],'FR08'),
+('US11','Movement history','Medium','Employer','review stock movements','I can explain changes in stock',['The latest 200 movements can be filtered by item, warehouse and type.','Each row shows the time, type, change, reason or record, and who made it.'],'FR08, FR09'),
+('US12','Open orders','Medium','Employer','review orders that have not fully arrived','I can follow up on deliveries',['The Orders page shows ordered and received quantities.','Orders can be filtered by status and supplier.','Employees see only orders with goods still to come on the Deliveries page, without prices.'],'FR08'),
+('US13','Login','High','user of any role','log in with my own account','I see only the pages I need',['A correct username and password open the panel for the role.','A failed login shows one general message that does not reveal whether the account exists.','Five wrong passwords lock the account for 15 minutes.','Logging out ends the session.'],'FR10'),
+('US14','Own password','Medium','user of any role','change my own password','only I know it',['The current password is required.','The new password must follow the password rules and be entered twice.'],'FR10'),
+('US15','Accounts','High','Admin','add accounts and set their roles','each person gets the right access',['An account needs a unique username, one role and a valid password.','A role change ends the user\'s open sessions and applies at the next login.','An Admin cannot change their own role.'],'FR11'),
+('US16','Account access','High','Admin','disable accounts and reset passwords','access is stopped or restored when needed',['A disabled account cannot log in, and its open sessions end.','A password reset also removes a lock.','An Admin cannot disable their own account.'],'FR11'),
+('US17','Own requests','Medium','Employee','follow my requests','I know the answer without asking',['Only my own requests are shown.','Each request shows its status and any reason given with the answer.','Requests can be filtered by status.'],'FR05'),
+('US18','Activity log','Medium','Admin','see who changed what','I can check changes and solve problems',['The latest 200 entries show what happened, the record, who did it and when.','Entries can be filtered by what happened and by person.'],'FR09')]
 for ident,title,priority,role,want,benefit,criteria,refs in stories:
  sub(d,ident+' '+title)
  p(d,'Priority — '+priority)
- p(d,'As a '+role+', I want to '+want+' so that '+benefit+'.')
+ p(d,'As '+('an ' if role[0] in 'AE' else 'a ')+role+', I want to '+want+' so that '+benefit+'.')
  bullets(d,criteria)
  p(d,'Requirement reference — '+refs)
+h(d,'Not built yet')
+bullets(d,['Save a request as a draft and edit it before submitting.','Put several items on one request or order.','Filter movements and activity by date.','Edit saved items, warehouses and suppliers.','Reserve stock, return goods to a supplier and reverse a movement.'])
 h(d,'Definition of done')
 p(d,'A story is ready for acceptance when its criteria pass in automated or documented manual tests, relevant business rules are reviewed, and the change is available in the agreed test environment.')
 h(d,'Refinement decisions')
-p(d,'Confirm approval routing, self-approval, stock reservation, reorder threshold behavior, returns and costing before committing dependent stories. The reorder report currently assumes a strict below-threshold comparison.')
+p(d,'Confirm approval thresholds, a second approval for stock corrections, stock reservation, returns and costing before committing dependent stories.')
 save(d,'03-User-Stories.docx')

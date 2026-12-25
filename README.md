@@ -23,7 +23,7 @@ The passwords in `.env` only create accounts that do not exist yet. Editing them
 
 ## Roles
 
-| Role | Can do | Matches in the requirements |
+| Role | Can do | Replaces the earlier role |
 | --- | --- | --- |
 | Admin | Accounts and roles, items, warehouses, suppliers, activity log | Administrator |
 | Employer | Approve or reject requests, create orders, adjust stock, maintain suppliers, view all stock and purchasing | Approver, buyer, inventory manager, finance viewer |
